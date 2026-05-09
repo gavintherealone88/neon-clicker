@@ -1,0 +1,261 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Clicker: OMNIVERSAL EDITION</title>
+    <style>
+        :root {
+            --bg: #020617;
+            --card: #0f172a;
+            --accent: #38bdf8;
+            --secondary: #818cf8;
+            --admin: #f43f5e;
+            --prestige: #a855f7;
+            --gold: #fbbf24;
+            --text: #f8fafc;
+        }
+
+        * { box-sizing: border-box; font-family: 'JetBrains Mono', monospace; }
+        body { background: var(--bg); color: var(--text); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar / Stats */
+        #sidebar { width: 300px; background: #000; padding: 20px; border-right: 1px solid #1e293b; display: flex; flex-direction: column; }
+        .stat-box { margin-bottom: 20px; padding: 15px; background: var(--card); border-radius: 12px; border-left: 4px solid var(--accent); }
+        .stat-label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; }
+        .stat-val { font-size: 1.4rem; font-weight: bold; display: block; }
+
+        /* Main Area */
+        #main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; }
+        #click-orb {
+            width: 200px; height: 200px; border-radius: 50%;
+            background: radial-gradient(circle, var(--accent), var(--secondary));
+            box-shadow: 0 0 50px rgba(56, 189, 248, 0.4);
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            font-size: 4rem; transition: transform 0.05s; user-select: none;
+        }
+        #click-orb:active { transform: scale(0.9); }
+
+        /* Right Panel / Shop */
+        #shop-panel { width: 400px; background: #000; display: flex; flex-direction: column; border-left: 1px solid #1e293b; }
+        .tabs { display: flex; background: #111; }
+        .tab { flex: 1; padding: 15px; text-align: center; cursor: pointer; font-size: 0.8rem; border-bottom: 2px solid transparent; }
+        .tab.active { border-color: var(--accent); color: var(--accent); background: #1e293b; }
+
+        .content-area { flex: 1; overflow-y: auto; padding: 20px; }
+        .item { 
+            background: var(--card); padding: 12px; border-radius: 8px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+            border: 1px solid #1e293b; transition: 0.2s;
+        }
+        .item:hover:not(.locked) { border-color: var(--accent); }
+        .item.locked { opacity: 0.3; cursor: not-allowed; }
+        .item-info { flex: 1; }
+        .item-name { display: block; font-weight: bold; font-size: 0.9rem; }
+        .item-cost { font-size: 0.75rem; color: var(--accent); }
+
+        /* Console */
+        #console-ui {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9);
+            z-index: 1000; padding: 100px;
+        }
+        #terminal {
+            max-width: 800px; margin: 0 auto; height: 100%; display: flex; flex-direction: column;
+            border: 1px solid var(--admin); padding: 20px; border-radius: 8px;
+        }
+        #output { flex: 1; overflow-y: auto; color: #10b981; margin-bottom: 15px; }
+        #input-row { display: flex; gap: 10px; align-items: center; }
+        #cmd-in { background: none; border: none; color: #fff; width: 100%; outline: none; font-size: 1rem; }
+
+        /* prestige specific */
+        .prestige-btn { background: var(--prestige) !important; color: white !important; font-weight: bold; border: none !important; }
+
+        .float { position: absolute; pointer-events: none; animation: floatAnim 0.8s forwards; font-weight: bold; }
+        @keyframes floatAnim { 100% { transform: translateY(-120px); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <h2 style="color: var(--accent)">NEON_OS</h2>
+        <div class="stat-box">
+            <span class="stat-label">Credits</span>
+            <span class="stat-val" id="score">0</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Income /s</span>
+            <span class="stat-val" id="cps">0</span>
+        </div>
+        <div class="stat-box" style="border-color: var(--prestige)">
+            <span class="stat-label">Neon Shards</span>
+            <span class="stat-val" id="shards">0</span>
+        </div>
+        <div id="achievements" style="font-size: 0.6rem; color: #475569;">
+            Achievements: <span id="ach-count">0</span>/10
+        </div>
+    </div>
+
+    <div id="main">
+        <div id="click-orb">💠</div>
+        <p style="margin-top: 40px; color: #334155;">[TAB] TERMINAL | [S] SAVE | [L] LOAD</p>
+    </div>
+
+    <div id="shop-panel">
+        <div class="tabs">
+            <div class="tab active" onclick="setTab('auto')">Auto</div>
+            <div class="tab" onclick="setTab('upgrades')">Tech</div>
+            <div class="tab" onclick="setTab('prestige')">Shards</div>
+        </div>
+        <div class="content-area" id="shop-content"></div>
+    </div>
+
+    <div id="console-ui">
+        <div id="terminal">
+            <div id="output">SYSTEM BOOTED. ACCESS KEY REQUIRED.</div>
+            <div id="input-row">
+                <span style="color:var(--admin)">root@neon:~$</span>
+                <input type="text" id="cmd-in" autofocus>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let g = {
+            score: 0,
+            cps: 0,
+            clickPower: 1,
+            shards: 0,
+            prestigeMult: 1,
+            authed: false,
+            activeTab: 'auto',
+            items: {
+                auto: [
+                    { name: "Scraper Bot", cost: 15, power: 0.2, count: 0 },
+                    { name: "Logic Core", cost: 100, power: 2, count: 0 },
+                    { name: "Neural Array", cost: 1000, power: 12, count: 0 },
+                    { name: "Dyson Swarm", cost: 50000, power: 450, count: 0 },
+                    { name: "Reality Warper", cost: 1000000, power: 9999, count: 0 }
+                ],
+                upgrades: [
+                    { name: "Hyper-Click", cost: 50, type: 'click', val: 2, bought: false },
+                    { name: "Multi-Thread", cost: 500, type: 'mult', val: 1.5, bought: false },
+                    { name: "Shard Tuning", cost: 10000, type: 'shard_boost', val: 2, bought: false }
+                ],
+                prestige: [
+                    { name: "Reset for Shards", cost: 1000000, type: 'prestige' }
+                ]
+            }
+        };
+
+        const out = document.getElementById('output');
+        const cmdIn = document.getElementById('cmd-in');
+
+        function update() {
+            document.getElementById('score').textContent = Math.floor(g.score).toLocaleString();
+            let currentCps = calculateCPS();
+            document.getElementById('cps').textContent = currentCps.toLocaleString(undefined, {minimumFractionDigits: 1});
+            document.getElementById('shards').textContent = g.shards;
+            renderShop();
+        }
+
+        function calculateCPS() {
+            let base = g.items.auto.reduce((s, i) => s + (i.count * i.power), 0);
+            g.items.upgrades.forEach(u => { if(u.bought && u.type === 'mult') base *= u.val; });
+            return base * g.prestigeMult;
+        }
+
+        function renderShop() {
+            const container = document.getElementById('shop-content');
+            container.innerHTML = '';
+            
+            if(g.activeTab === 'auto') {
+                g.items.auto.forEach((item, idx) => {
+                    const div = document.createElement('div');
+                    div.className = `item ${g.score < item.cost ? 'locked' : ''}`;
+                    div.innerHTML = `<div class="item-info"><span class="item-name">${item.name} (x${item.count})</span><span class="item-cost">${Math.floor(item.cost).toLocaleString()} CR</span></div>`;
+                    div.onclick = () => { if(g.score >= item.cost) { g.score -= item.cost; item.count++; item.cost *= 1.25; update(); } };
+                    container.appendChild(div);
+                });
+            } else if(g.activeTab === 'upgrades') {
+                g.items.upgrades.forEach((item, idx) => {
+                    if(item.bought) return;
+                    const div = document.createElement('div');
+                    div.className = `item ${g.score < item.cost ? 'locked' : ''}`;
+                    div.innerHTML = `<div class="item-info"><span class="item-name">${item.name}</span><span class="item-cost">${item.cost.toLocaleString()} CR</span></div>`;
+                    div.onclick = () => { if(g.score >= item.cost) { g.score -= item.cost; item.bought = true; if(item.type==='click') g.clickPower *= item.val; update(); } };
+                    container.appendChild(div);
+                });
+            } else {
+                const p = g.items.prestige[0];
+                const div = document.createElement('div');
+                div.className = `item prestige-btn ${g.score < p.cost ? 'locked' : ''}`;
+                let gain = Math.floor(Math.sqrt(g.score / 1000000));
+                div.innerHTML = `<div class="item-info"><span class="item-name">PRESTIGE</span><span class="item-cost">Gain ${gain} Shards</span></div>`;
+                div.onclick = () => { if(g.score >= p.cost) { g.shards += gain; g.prestigeMult += (g.shards * 0.1); resetGame(false); } };
+                container.appendChild(div);
+            }
+        }
+
+        function resetGame(hard) {
+            g.score = 0; g.items.auto.forEach(i => { i.count = 0; i.cost = i.cost; }); // simplified
+            if(hard) location.reload();
+            update();
+        }
+
+        document.getElementById('click-orb').addEventListener('mousedown', (e) => {
+            let val = g.clickPower * g.prestigeMult;
+            g.score += val;
+            const f = document.createElement('div');
+            f.className = 'float'; f.style.left = e.clientX + 'px'; f.style.top = e.clientY + 'px';
+            f.style.color = 'var(--accent)'; f.textContent = `+${Math.floor(val)}`;
+            document.body.appendChild(f);
+            setTimeout(() => f.remove(), 800);
+            update();
+        });
+
+        function setTab(t) { 
+            g.activeTab = t; 
+            document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+            event.target.classList.add('active');
+            update(); 
+        }
+
+        // Terminal logic
+        window.addEventListener('keydown', e => {
+            if(e.key === 'Tab') { e.preventDefault(); let c = document.getElementById('console-ui'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; if(c.style.display==='block') cmdIn.focus(); }
+            if(e.key.toLowerCase() === 's') save();
+            if(e.key.toLowerCase() === 'l') load();
+        });
+
+        cmdIn.addEventListener('keypress', e => {
+            if(e.key === 'Enter') {
+                let v = cmdIn.value.trim().toLowerCase();
+                let args = v.split(' ');
+                cmdIn.value = '';
+                
+                if(!g.authed) {
+                    if(v === '0605') { g.authed = true; print("ACCESS GRANTED. COMMANDS: give, setcps, shard, clear, bypass", "#38bdf8"); }
+                    else print("UNAUTHORIZED.", "red");
+                    return;
+                }
+
+                if(args[0] === 'give') { g.score += parseInt(args[1]) || 0; print("CREDITS INJECTED."); }
+                else if(args[0] === 'shard') { g.shards += parseInt(args[1]) || 0; g.prestigeMult = 1 + (g.shards * 0.1); print("SHARDS SYNCED."); }
+                else if(args[0] === 'bypass') { g.items.auto.forEach(i => i.count += 100); print("SIMULATION ACCELERATED."); }
+                else if(args[0] === 'clear') { out.innerHTML = ''; }
+                else print("UNKNOWN COMMAND.");
+                update();
+            }
+        });
+
+        function print(m, c="#10b981") { let d = document.createElement('div'); d.style.color = c; d.textContent = `> ${m}`; out.appendChild(d); out.scrollTop = out.scrollHeight; }
+
+        function save() { localStorage.setItem('neon_save', JSON.stringify(g)); print("GAME STATE SAVED."); }
+        function load() { let data = localStorage.getItem('neon_save'); if(data) { g = JSON.parse(data); update(); print("DATA RESTORED."); } }
+
+        setInterval(() => { g.score += calculateCPS() / 10; update(); }, 100);
+        update();
+    </script>
+</body>
+</html>
